@@ -1,6 +1,6 @@
 {
   "name": "mkfz-optimizer",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Optimizador de PC multiplataforma (Windows y Linux) en Rust + Tauri enfocado en Gaming, Rendimiento y Privacidad",
   "private": true,
   "type": "module",

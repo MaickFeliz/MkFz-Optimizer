@@ -65,6 +65,7 @@ pub struct SystemOverview {
     pub disk_usage_percent: f32,
     pub uptime_hours: f64,
     pub is_elevated: bool,
+    pub is_laptop: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

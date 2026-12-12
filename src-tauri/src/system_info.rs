@@ -2,6 +2,59 @@ use crate::elevation::is_elevated;
 use crate::models::SystemOverview;
 use sysinfo::{Disks, System};
 
+fn detect_is_laptop() -> bool {
+    #[cfg(target_os = "windows")]
+    {
+        #[repr(C)]
+        struct SystemPowerStatus {
+            ac_line_status: u8,
+            battery_flag: u8,
+            battery_life_percent: u8,
+            system_status_flag: u8,
+            battery_life_time: u32,
+            battery_full_life_time: u32,
+        }
+
+        #[link(name = "kernel32")]
+        extern "system" {
+            fn GetSystemPowerStatus(lp_system_power_status: *mut SystemPowerStatus) -> i32;
+        }
+
+        let mut status = SystemPowerStatus {
+            ac_line_status: 0,
+            battery_flag: 128,
+            battery_life_percent: 255,
+            system_status_flag: 0,
+            battery_life_time: u32::MAX,
+            battery_full_life_time: u32::MAX,
+        };
+        let ok = unsafe { GetSystemPowerStatus(&mut status) };
+        if ok != 0 {
+            // 128 = No system battery, 255 = Unknown status
+            return status.battery_flag != 128 && status.battery_flag != 255;
+        }
+        false
+    }
+
+    #[cfg(target_os = "linux")]
+    {
+        if let Ok(entries) = std::fs::read_dir("/sys/class/power_supply") {
+            for entry in entries.flatten() {
+                let name = entry.file_name().to_string_lossy().to_uppercase();
+                if name.starts_with("BAT") {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    #[cfg(not(any(target_os = "windows", target_os = "linux")))]
+    {
+        false
+    }
+}
+
 pub fn get_system_overview() -> SystemOverview {
     let mut sys = System::new_all();
     sys.refresh_cpu_all();
@@ -73,5 +126,6 @@ pub fn get_system_overview() -> SystemOverview {
         disk_usage_percent,
         uptime_hours: System::uptime() as f64 / 3600.0,
         is_elevated: is_elevated(),
+        is_laptop: detect_is_laptop(),
     }
 }

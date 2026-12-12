@@ -42,6 +42,7 @@ export interface SystemOverview {
   diskUsagePercent: number;
   uptimeHours: number;
   isElevated: boolean;
+  isLaptop: boolean;
 }
 
 export interface ExecutionResult {

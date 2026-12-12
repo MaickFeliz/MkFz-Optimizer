@@ -11,6 +11,9 @@ Optimizador de PC **multiplataforma (Windows y Linux)** construido con **Rust + 
   - **Linux** (`tweaks/linux.rs`): archivos drop-in en `/etc/sysctl.d/` (`vm.max_map_count` para Steam/Proton, `kernel.split_lock_mitigate=0`, `vm.swappiness=10`, `vm.vfs_cache_pressure=50`, `vm.dirty_ratio`, TCP `BBR` + `fq`), CPU governor `performance`, `fstrim.timer`, animaciones GNOME y gestión de servicios opcionales.
 - **100% Reversible**: guarda automáticamente el valor original en `backups.json` antes de aplicar cualquier ajuste, con restauración individual o global en 1 clic, más creación de **Punto de Restauración (Windows)** o **Snapshot `sysctl` (Linux)**.
 - **Modo Simulación (Dry-Run)**: permite probar perfiles y ajustes viendo exactamente qué se cambiaría en la pestaña **Consola** sin modificar el sistema.
+- **Perfil dedicado `Streaming + Gaming (TikTok LIVE / OBS)` + detección automática de Laptop**:
+  - Detecta si el equipo es portátil o de escritorio para evitar thermal throttling en CPUs serie H/HS.
+  - Desactiva HAGS cuando transmites en directo (evita lag de codificación GPU/NVENC en tarjetas de 4–6 GB), mantiene `SystemResponsiveness = 10` y elimina choques de prioridad CPU entre Minecraft (`javaw.exe`) y OBS/TikTok LIVE Studio.
 - **Limpiador de RAM nativo (estilo RAMMap + Auto-Purge ISLC)** (`src-tauri/src/ram_cleaner.rs`):
   - **Windows**: invoca directamente `NtSetSystemInformation` en `ntdll.dll` (sin depender de `RAMMap.exe` externo) para *Empty Standby List*, *Empty Priority 0 Standby List*, *Empty Working Sets*, *Empty Modified Page List* y *Empty System Working Set*.
   - **Linux**: ejecuta `sync` + `/proc/sys/vm/drop_caches` (`1`/`2`/`3`) y `/proc/sys/vm/compact_memory`.

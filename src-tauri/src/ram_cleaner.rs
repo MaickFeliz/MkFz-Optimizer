@@ -301,8 +301,8 @@ mod imp {
             },
             RamActionInfo {
                 id: "win_working_sets".into(),
-                name: "Vaciar Working Sets de Procesos".into(),
-                description: "Equivalente a 'Empty Working Sets' en RAMMap. Recorta memoria inactiva retenida por procesos en segundo plano y la mueve a Standby/Libre.".into(),
+                name: "Vaciar Working Sets de Procesos (Solo Sin Juegos Abiertos)".into(),
+                description: "Equivalente a 'Empty Working Sets' en RAMMap. ⚠️ No lo uses mientras juegas (Minecraft) ni en directo (TikTok LIVE / OBS) porque provoca tirones temporales al recargar páginas de memoria.".into(),
                 technical_cmd: "NtSetSystemInformation(SystemMemoryListInformation, MemoryEmptyWorkingSets = 2)".into(),
                 recommended: false,
                 requires_admin: true,

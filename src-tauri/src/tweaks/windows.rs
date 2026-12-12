@@ -215,27 +215,57 @@ fn apply_reg_specs(
     }
 }
 
+fn backup_matches_target(v: &Value, target: RegVal) -> bool {
+    let Some(map) = v.as_object() else {
+        return false;
+    };
+    let typ = map.get("type").and_then(|t| t.as_str()).unwrap_or("");
+    match target {
+        RegVal::Dword(expected) => {
+            typ == "dword"
+                && map
+                    .get("value")
+                    .and_then(|n| n.as_u64())
+                    .map(|n| n as u32 == expected)
+                    .unwrap_or(false)
+        }
+        RegVal::Sz(expected) => {
+            typ == "sz"
+                && map
+                    .get("value")
+                    .and_then(|s| s.as_str())
+                    .map(|s| s.eq_ignore_ascii_case(expected))
+                    .unwrap_or(false)
+        }
+    }
+}
+
 fn revert_reg_specs(tweak_id: &str, tweak_name: &str, specs: &[RegSpec], dry_run: bool) -> ExecutionResult {
     let mut logs = Vec::new();
     let backup = get_backup_for_tweak(tweak_id);
 
     if dry_run {
         for s in specs {
-            if let Some(ref b) = backup {
-                match b.previous_values.get(&s.key_id()) {
-                    Some(Value::Null) | None => logs.push(format!(
+            let use_backup = backup
+                .as_ref()
+                .and_then(|b| b.previous_values.get(&s.key_id()))
+                .filter(|v| !backup_matches_target(v, s.target));
+            if let Some(v) = use_backup {
+                if v.is_null() {
+                    logs.push(format!(
                         "[DRY-RUN] DELETE {}\\{} -> {} (no existía originalmente)",
                         s.hive.prefix(),
                         s.path,
                         s.name
-                    )),
-                    Some(v) => logs.push(format!(
+                    ));
+                } else {
+                    logs.push(format!(
                         "[DRY-RUN] RESTORE {}\\{} -> {} = {}",
                         s.hive.prefix(),
                         s.path,
                         s.name,
                         v
-                    )),
+                    ));
                 }
             } else if let Some(def) = s.default_on_revert {
                 logs.push(format!(
@@ -267,9 +297,14 @@ fn revert_reg_specs(tweak_id: &str, tweak_name: &str, specs: &[RegSpec], dry_run
 
     let mut errors = Vec::new();
     for s in specs {
-        let res = if let Some(ref b) = backup {
-            match b.previous_values.get(&s.key_id()) {
-                Some(Value::Object(map)) => {
+        let usable_backup = backup
+            .as_ref()
+            .and_then(|b| b.previous_values.get(&s.key_id()))
+            .filter(|v| !backup_matches_target(v, s.target));
+
+        let res = if let Some(v) = usable_backup {
+            match v {
+                Value::Object(map) => {
                     let typ = map.get("type").and_then(|t| t.as_str()).unwrap_or("");
                     if typ == "dword" {
                         if let Some(n) = map.get("value").and_then(|v| v.as_u64()) {
@@ -405,7 +440,7 @@ const SPEC_MULTIMEDIA_GAMING: &[RegSpec] = &[
         hive: Hive::Hklm,
         path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
         name: "SystemResponsiveness",
-        target: RegVal::Dword(0),
+        target: RegVal::Dword(10),
         default_on_revert: Some(RegVal::Dword(20)),
     },
     RegSpec {
@@ -445,55 +480,42 @@ const SPEC_MULTIMEDIA_GAMING: &[RegSpec] = &[
     },
 ];
 
-// Corrected IFEO CpuPriorityClass = 3 (High) ONLY for game binaries — NEVER touches svchost.exe or MsMpEng.exe!
+// Safe IFEO CpuPriorityClass = 6 (Above Normal) for standalone games ONLY.
+// Excludes javaw.exe, obs64.exe, svchost.exe and MsMpEng.exe so Minecraft + TikTok LIVE Studio / OBS never starve each other or DWM!
 const SPEC_IFEO_GAMES: &[RegSpec] = &[
     RegSpec {
         hive: Hive::Hklm,
         path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\cs2.exe\PerfOptions",
         name: "CpuPriorityClass",
-        target: RegVal::Dword(3),
+        target: RegVal::Dword(6),
         default_on_revert: None,
     },
     RegSpec {
         hive: Hive::Hklm,
         path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\FortniteClient-Win64-Shipping.exe\PerfOptions",
         name: "CpuPriorityClass",
-        target: RegVal::Dword(3),
+        target: RegVal::Dword(6),
         default_on_revert: None,
     },
     RegSpec {
         hive: Hive::Hklm,
         path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\VALORANT-Win64-Shipping.exe\PerfOptions",
         name: "CpuPriorityClass",
-        target: RegVal::Dword(3),
+        target: RegVal::Dword(6),
         default_on_revert: None,
     },
     RegSpec {
         hive: Hive::Hklm,
         path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\GTA5.exe\PerfOptions",
         name: "CpuPriorityClass",
-        target: RegVal::Dword(3),
-        default_on_revert: None,
-    },
-    RegSpec {
-        hive: Hive::Hklm,
-        path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\javaw.exe\PerfOptions",
-        name: "CpuPriorityClass",
-        target: RegVal::Dword(3),
+        target: RegVal::Dword(6),
         default_on_revert: None,
     },
     RegSpec {
         hive: Hive::Hklm,
         path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\Minecraft.Windows.exe\PerfOptions",
         name: "CpuPriorityClass",
-        target: RegVal::Dword(3),
-        default_on_revert: None,
-    },
-    RegSpec {
-        hive: Hive::Hklm,
-        path: r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\obs64.exe\PerfOptions",
-        name: "CpuPriorityClass",
-        target: RegVal::Dword(3),
+        target: RegVal::Dword(6),
         default_on_revert: None,
     },
 ];
@@ -725,7 +747,13 @@ fn apply_high_perf_power(dry_run: bool) -> ExecutionResult {
         let _ = record_backup_if_absent("win_high_perf_power", "Plan de Energía Alto Rendimiento", prev);
     }
 
-    let _ = run_cmd("powercfg", &["/duplicatescheme", HIGH_PERF_GUID]);
+    // Only duplicate if High Performance GUID is not already present (prevents duplicate plans)
+    let has_high_perf = run_cmd("powercfg", &["/list"])
+        .map(|(_, out, _)| out.to_lowercase().contains(HIGH_PERF_GUID))
+        .unwrap_or(false);
+    if !has_high_perf {
+        let _ = run_cmd("powercfg", &["/duplicatescheme", HIGH_PERF_GUID]);
+    }
     match run_cmd("powercfg", &["/setactive", HIGH_PERF_GUID]) {
         Ok((true, out, _)) => {
             if !out.is_empty() {
@@ -1295,12 +1323,241 @@ fn set_safe_services_manual(apply: bool, dry_run: bool) -> ExecutionResult {
 }
 
 // ============================================================
+// STREAMING-SAFE MODE (MINECRAFT / ONECLIENT + TIKTOK LIVE / OBS)
+// ============================================================
+
+const STREAMING_IFEO_CLEANUP_PATHS: &[&str] = &[
+    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\javaw.exe\PerfOptions",
+    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\java.exe\PerfOptions",
+    r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Image File Execution Options\obs64.exe\PerfOptions",
+];
+
+fn read_hklm_dword(path: &str, name: &str) -> Option<u32> {
+    let root = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let key = root.open_subkey_with_flags(path, KEY_READ).ok()?;
+    key.get_value::<u32, _>(name).ok()
+}
+
+fn check_streaming_mode() -> TweakStatus {
+    let mut checks_ok = 0usize;
+    let total = 4usize;
+
+    // 1. HAGS disabled (HwSchMode == 1)
+    if read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") == Some(1) {
+        checks_ok += 1;
+    }
+    // 2. SystemResponsiveness >= 10 (never 0)
+    if read_hklm_dword(
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
+        "SystemResponsiveness",
+    )
+    .map(|v| v >= 10)
+    .unwrap_or(true)
+    {
+        checks_ok += 1;
+    }
+    // 3. No forced High (3) priority on javaw.exe / java.exe / obs64.exe
+    let has_high_conflict = STREAMING_IFEO_CLEANUP_PATHS
+        .iter()
+        .any(|p| read_hklm_dword(p, "CpuPriorityClass") == Some(3));
+    if !has_high_conflict {
+        checks_ok += 1;
+    }
+    // 4. Balanced power plan active (avoids laptop thermal throttling during live streams)
+    if let Ok((true, out, _)) = run_cmd("powercfg", &["/getactivescheme"]) {
+        if out.to_lowercase().contains(BALANCED_GUID) {
+            checks_ok += 1;
+        }
+    }
+
+    if checks_ok == total {
+        TweakStatus::Applied
+    } else if checks_ok == 0 {
+        TweakStatus::NotApplied
+    } else {
+        TweakStatus::Partial
+    }
+}
+
+fn apply_streaming_mode(dry_run: bool) -> ExecutionResult {
+    let mut logs = Vec::new();
+    if dry_run {
+        logs.push(r"[DRY-RUN] SET HKLM\SYSTEM\CurrentControlSet\Control\GraphicsDrivers\HwSchMode = 1 (HAGS OFF para OBS/TikTok LIVE)".into());
+        logs.push(r"[DRY-RUN] SET HKLM\...\Multimedia\SystemProfile\SystemResponsiveness = 10".into());
+        logs.push("[DRY-RUN] DELETE CpuPriorityClass de IFEO\\javaw.exe, java.exe y obs64.exe".into());
+        logs.push(format!("[DRY-RUN] powercfg /setactive {} (Equilibrado)", BALANCED_GUID));
+        return ExecutionResult {
+            tweak_id: "win_streaming_mode".into(),
+            action: "apply".into(),
+            success: true,
+            dry_run: true,
+            message: "[SIMULACIÓN] Se configuraría Modo Streaming Estable (TikTok LIVE / OBS).".into(),
+            logs,
+            new_status: check_streaming_mode(),
+        };
+    }
+
+    let mut prev = HashMap::new();
+    if let Some(h) = read_hklm_dword(r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers", "HwSchMode") {
+        prev.insert("HwSchMode".into(), json!(h));
+    }
+    if let Some(sr) = read_hklm_dword(
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
+        "SystemResponsiveness",
+    ) {
+        prev.insert("SystemResponsiveness".into(), json!(sr));
+    }
+    let _ = record_backup_if_absent(
+        "win_streaming_mode",
+        "Modo Streaming Estable (TikTok LIVE / OBS)",
+        prev,
+    );
+
+    let mut errors = 0usize;
+    match write_reg_val(
+        Hive::Hklm,
+        r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers",
+        "HwSchMode",
+        RegVal::Dword(1),
+    ) {
+        Ok(_) => logs.push("OK HwSchMode = 1 (HAGS desactivado para evitar lag en OBS/TikTok LIVE — reinicia para aplicar).".into()),
+        Err(e) => {
+            errors += 1;
+            logs.push(format!("ERROR HAGS: {}", e));
+        }
+    }
+
+    match write_reg_val(
+        Hive::Hklm,
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
+        "SystemResponsiveness",
+        RegVal::Dword(10),
+    ) {
+        Ok(_) => logs.push("OK SystemResponsiveness = 10 (evita ahogar OBS/TikTok LIVE/Java GC).".into()),
+        Err(e) => {
+            errors += 1;
+            logs.push(format!("ERROR SystemResponsiveness: {}", e));
+        }
+    }
+
+    for path in STREAMING_IFEO_CLEANUP_PATHS {
+        if read_hklm_dword(path, "CpuPriorityClass").is_some() {
+            match delete_reg_val(Hive::Hklm, path, "CpuPriorityClass") {
+                Ok(_) => logs.push(format!("OK eliminado CpuPriorityClass en {}", path)),
+                Err(e) => {
+                    errors += 1;
+                    logs.push(format!("ERROR limpiando {}: {}", path, e));
+                }
+            }
+        }
+    }
+
+    match run_cmd("powercfg", &["/setactive", BALANCED_GUID]) {
+        Ok((true, _, _)) => logs.push("OK Plan de energía establecido en Equilibrado (evita thermal throttling en laptop).".into()),
+        Ok((false, out, err)) => logs.push(format!("Aviso powercfg: {} {}", out, err)),
+        Err(e) => logs.push(format!("Aviso powercfg: {}", e)),
+    }
+
+    ExecutionResult {
+        tweak_id: "win_streaming_mode".into(),
+        action: "apply".into(),
+        success: errors == 0,
+        dry_run: false,
+        message: if errors == 0 {
+            "Modo Streaming Estable aplicado. Reinicia tu PC para que HAGS OFF surta efecto completo.".into()
+        } else {
+            format!("{} errores (ejecuta MKFZ Optimizer como Administrador).", errors)
+        },
+        logs,
+        new_status: check_streaming_mode(),
+    }
+}
+
+fn revert_streaming_mode(dry_run: bool) -> ExecutionResult {
+    if dry_run {
+        return ExecutionResult {
+            tweak_id: "win_streaming_mode".into(),
+            action: "revert".into(),
+            success: true,
+            dry_run: true,
+            message: "[SIMULACIÓN] Se restauraría HwSchMode=2 y SystemResponsiveness=20.".into(),
+            logs: vec![
+                "[DRY-RUN] SET HwSchMode = 2".into(),
+                "[DRY-RUN] SET SystemResponsiveness = 20".into(),
+            ],
+            new_status: check_streaming_mode(),
+        };
+    }
+
+    let mut logs = Vec::new();
+    let mut errors = 0usize;
+    if let Err(e) = write_reg_val(
+        Hive::Hklm,
+        r"SYSTEM\CurrentControlSet\Control\GraphicsDrivers",
+        "HwSchMode",
+        RegVal::Dword(2),
+    ) {
+        errors += 1;
+        logs.push(format!("ERROR: {}", e));
+    } else {
+        logs.push("OK HwSchMode restaurado a 2.".into());
+    }
+    if let Err(e) = write_reg_val(
+        Hive::Hklm,
+        r"SOFTWARE\Microsoft\Windows NT\CurrentVersion\Multimedia\SystemProfile",
+        "SystemResponsiveness",
+        RegVal::Dword(20),
+    ) {
+        errors += 1;
+        logs.push(format!("ERROR: {}", e));
+    } else {
+        logs.push("OK SystemResponsiveness restaurado a 20.".into());
+    }
+
+    if errors == 0 {
+        let _ = remove_backup_for_tweak("win_streaming_mode");
+    }
+
+    ExecutionResult {
+        tweak_id: "win_streaming_mode".into(),
+        action: "revert".into(),
+        success: errors == 0,
+        dry_run: false,
+        message: if errors == 0 {
+            "Modo Streaming revertido (HAGS reactivado).".into()
+        } else {
+            "Error al revertir (requiere Administrador).".into()
+        },
+        logs,
+        new_status: check_streaming_mode(),
+    }
+}
+
+// ============================================================
 // PUBLIC CATALOG & DISPATCHER
 // ============================================================
 
 pub fn list_tweaks() -> Vec<TweakInfo> {
     vec![
         // --- GAMING ---
+        TweakInfo {
+            id: "win_streaming_mode".into(),
+            name: "Modo Streaming Estable (TikTok LIVE Studio / OBS + Minecraft)".into(),
+            description: "Optimiza el equipo para jugar y hacer directo a la vez: apaga HAGS (evita lag GPU/NVENC en GTX 1650/4-6GB), deja SystemResponsiveness=10, quita choques de prioridad en javaw.exe/obs64.exe y usa Plan Equilibrado contra throttling.".into(),
+            category: TweakCategory::Gaming,
+            risk: RiskLevel::Safe,
+            requires_admin: true,
+            requires_reboot: true,
+            status: check_streaming_mode(),
+            details: vec![
+                r"HKLM\...\GraphicsDrivers\HwSchMode = 1 (HAGS OFF para streaming)".into(),
+                r"HKLM\...\Multimedia\SystemProfile\SystemResponsiveness = 10".into(),
+                "Elimina IFEO CpuPriorityClass en javaw.exe, java.exe y obs64.exe".into(),
+                "Plan de energía: Equilibrado (evita thermal throttling en laptops)".into(),
+            ],
+            os: "windows".into(),
+            has_backup: has_backup_for_tweak("win_streaming_mode"),
+        },
         TweakInfo {
             id: "win_game_mode".into(),
             name: "Activar Modo Juego de Windows".into(),
@@ -1316,10 +1573,10 @@ pub fn list_tweaks() -> Vec<TweakInfo> {
         },
         TweakInfo {
             id: "win_hags".into(),
-            name: "Aceleración de GPU por Hardware (HAGS)".into(),
-            description: "Delega la gestión de memoria/colas al planificador de la GPU. Mejora latencia y habilita Frame Generation en GPUs modernas.".into(),
+            name: "Aceleración de GPU por Hardware (HAGS — Solo Sin Directo)".into(),
+            description: "Habilita Frame Generation/baja latencia si NO haces streaming. ⚠️ Si transmites en TikTok LIVE Studio u OBS (especialmente GPUs de 4-6 GB), déjalo desactivado o usa 'Modo Streaming Estable'.".into(),
             category: TweakCategory::Gaming,
-            risk: RiskLevel::Safe,
+            risk: RiskLevel::Moderate,
             requires_admin: true,
             requires_reboot: true,
             status: check_reg_specs(SPEC_HAGS),
@@ -1362,15 +1619,15 @@ pub fn list_tweaks() -> Vec<TweakInfo> {
         },
         TweakInfo {
             id: "win_multimedia_gaming".into(),
-            name: "Perfil Multimedia de Alta Prioridad para Juegos".into(),
-            description: "Ajusta MMCSS (SystemProfile\\Tasks\\Games) para dar prioridad alta de GPU, CPU e I/O a motores de juegos y reducir latencia.".into(),
+            name: "Perfil Multimedia Gaming Seguro (MMCSS)".into(),
+            description: "Optimiza SystemProfile\\Tasks\\Games para prioridad alta de GPU/audio manteniendo SystemResponsiveness=10 para no ahogar Discord, OBS ni TikTok LIVE Studio.".into(),
             category: TweakCategory::Gaming,
             risk: RiskLevel::Safe,
             requires_admin: true,
             requires_reboot: true,
             status: check_reg_specs(SPEC_MULTIMEDIA_GAMING),
             details: vec![
-                "SystemResponsiveness = 0".into(),
+                "SystemResponsiveness = 10 (seguro para streaming/multitarea)".into(),
                 "Tasks\\Games: GPU Priority = 8, Priority = 6, Scheduling Category = High, SFIO Priority = High".into(),
             ],
             os: "windows".into(),
@@ -1378,16 +1635,16 @@ pub fn list_tweaks() -> Vec<TweakInfo> {
         },
         TweakInfo {
             id: "win_ifeo_games".into(),
-            name: "Prioridad Alta de CPU para Juegos Populares".into(),
-            description: "Configura CpuPriorityClass=3 (High) vía IFEO para CS2, Fortnite, Valorant, GTA V, Minecraft y OBS. Sin bajar prioridad de svchost.".into(),
+            name: "Prioridad Above Normal CPU para Juegos (Opcional)".into(),
+            description: "Aplica CpuPriorityClass=6 (Por encima de lo normal) solo a juegos competitivos. Excluye javaw.exe, obs64.exe y svchost.exe para no causar lag en directo.".into(),
             category: TweakCategory::Gaming,
             risk: RiskLevel::Moderate,
             requires_admin: true,
             requires_reboot: false,
             status: check_reg_specs(SPEC_IFEO_GAMES),
             details: vec![
-                "IFEO\\<juego>\\PerfOptions\\CpuPriorityClass = 3 (High)".into(),
-                "Juegos: cs2.exe, Fortnite, VALORANT, GTA5, javaw, Minecraft.Windows, obs64".into(),
+                "IFEO\\<juego>\\PerfOptions\\CpuPriorityClass = 6 (Above Normal)".into(),
+                "Juegos: cs2.exe, Fortnite, VALORANT, GTA5, Minecraft.Windows (NO toca javaw/obs64)".into(),
             ],
             os: "windows".into(),
             has_backup: has_backup_for_tweak("win_ifeo_games"),
@@ -1395,14 +1652,14 @@ pub fn list_tweaks() -> Vec<TweakInfo> {
         // --- PERFORMANCE ---
         TweakInfo {
             id: "win_high_perf_power".into(),
-            name: "Plan de Energía: Alto Rendimiento".into(),
-            description: "Evita que el CPU baje agresivamente de frecuencia en momentos críticos, estabilizando los 1% lows y frametimes.".into(),
+            name: "Plan de Energía: Alto Rendimiento (Solo PC Escritorio)".into(),
+            description: "Mantiene frecuencias mínimas al 100%. ⚠️ En laptops (ej. Intel serie H) aumenta el calor y provoca thermal throttling al jugar + transmitir; en portátil usa Equilibrado.".into(),
             category: TweakCategory::Performance,
-            risk: RiskLevel::Safe,
+            risk: RiskLevel::Moderate,
             requires_admin: false,
             requires_reboot: false,
             status: check_high_perf_power(),
-            details: vec![format!("powercfg /setactive {}", HIGH_PERF_GUID)],
+            details: vec![format!("powercfg /setactive {} (sin duplicar planes)", HIGH_PERF_GUID)],
             os: "windows".into(),
             has_backup: has_backup_for_tweak("win_high_perf_power"),
         },
@@ -1593,6 +1850,7 @@ pub fn list_tweaks() -> Vec<TweakInfo> {
 
 pub fn apply_tweak(tweak_id: &str, dry_run: bool) -> ExecutionResult {
     match tweak_id {
+        "win_streaming_mode" => apply_streaming_mode(dry_run),
         "win_game_mode" => apply_reg_specs(tweak_id, "Modo Juego de Windows", SPEC_GAME_MODE, dry_run),
         "win_hags" => apply_reg_specs(tweak_id, "Aceleración GPU (HAGS)", SPEC_HAGS, dry_run),
         "win_disable_gamedvr" => apply_reg_specs(tweak_id, "Desactivar GameDVR", SPEC_DISABLE_GAMEDVR, dry_run),
@@ -1626,6 +1884,7 @@ pub fn apply_tweak(tweak_id: &str, dry_run: bool) -> ExecutionResult {
 
 pub fn revert_tweak(tweak_id: &str, dry_run: bool) -> ExecutionResult {
     match tweak_id {
+        "win_streaming_mode" => revert_streaming_mode(dry_run),
         "win_game_mode" => revert_reg_specs(tweak_id, "Modo Juego de Windows", SPEC_GAME_MODE, dry_run),
         "win_hags" => revert_reg_specs(tweak_id, "Aceleración GPU (HAGS)", SPEC_HAGS, dry_run),
         "win_disable_gamedvr" => revert_reg_specs(tweak_id, "Desactivar GameDVR", SPEC_DISABLE_GAMEDVR, dry_run),

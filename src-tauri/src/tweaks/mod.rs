@@ -76,35 +76,49 @@ pub fn revert_tweak(tweak_id: &str, dry_run: bool) -> ExecutionResult {
 pub fn list_profiles() -> Vec<ProfileInfo> {
     #[cfg(target_os = "windows")]
     {
+        let is_laptop = crate::system_info::get_system_overview().is_laptop;
+        let mut gaming_ids = vec![
+            "win_game_mode".into(),
+            "win_disable_gamedvr".into(),
+            "win_multimedia_gaming".into(),
+            "win_network_throttling".into(),
+            "win_background_apps".into(),
+            "win_clean_taskbar".into(),
+        ];
+        if !is_laptop {
+            gaming_ids.push("win_hags".into());
+            gaming_ids.push("win_high_perf_power".into());
+        }
+
         vec![
             ProfileInfo {
-                id: "gaming_pro".into(),
-                name: "Gaming Pro".into(),
-                description: "Máxima fluidez en juegos: Modo Juego, HAGS, GameDVR desactivado, prioridad multimedia/CPU para juegos (sin tocar svchost), red sin throttling y plan Alto Rendimiento.".into(),
-                badge: "Recomendado Gaming".into(),
+                id: "streaming_gaming".into(),
+                name: "Streaming + Gaming (TikTok LIVE / OBS)".into(),
+                description: "Diseñado para jugar y transmitir en el mismo PC (Minecraft, OneClient, TikTok LIVE Studio, OBS): apaga HAGS para evitar lag de GPU/codificación, deja SystemResponsiveness=10, quita choques de prioridad en javaw/obs64 y mantiene plan Equilibrado sin throttling.".into(),
+                badge: "Ideal Directos".into(),
                 tweak_ids: vec![
+                    "win_streaming_mode".into(),
                     "win_game_mode".into(),
-                    "win_hags".into(),
                     "win_disable_gamedvr".into(),
-                    "win_multimedia_gaming".into(),
-                    "win_ifeo_games".into(),
                     "win_network_throttling".into(),
-                    "win_high_perf_power".into(),
                     "win_background_apps".into(),
+                    "win_clean_taskbar".into(),
                 ],
             },
             ProfileInfo {
-                id: "balanced_safe".into(),
-                name: "Equilibrado y Seguro".into(),
-                description: "Ajustes de riesgo bajo para uso diario y gaming ligero: privacidad básica, menos bloat visual, rutas largas y Modo Juego sin modificar servicios críticos.".into(),
-                badge: "100% Seguro".into(),
-                tweak_ids: vec![
-                    "win_game_mode".into(),
-                    "win_telemetry_reg".into(),
-                    "win_clean_taskbar".into(),
-                    "win_background_apps".into(),
-                    "win_long_paths".into(),
-                ],
+                id: "gaming_pro".into(),
+                name: if is_laptop {
+                    "Gaming Pro (Adaptado a Laptop)".into()
+                } else {
+                    "Gaming Pro (Escritorio)".into()
+                },
+                description: if is_laptop {
+                    "Optimizado para jugar sin hacer directo en laptop: Modo Juego, GameDVR off, MMCSS seguro (SystemResponsiveness=10), red sin throttling y menos bloat, manteniendo control térmico sin forzar Alto Rendimiento.".into()
+                } else {
+                    "Máxima fluidez para jugar sin streaming en PC de escritorio: Modo Juego, HAGS, GameDVR off, MMCSS seguro, red sin throttling y Plan Alto Rendimiento.".into()
+                },
+                badge: "Gaming".into(),
+                tweak_ids: gaming_ids,
             },
             ProfileInfo {
                 id: "privacy_max".into(),
@@ -127,28 +141,28 @@ pub fn list_profiles() -> Vec<ProfileInfo> {
     {
         vec![
             ProfileInfo {
+                id: "streaming_gaming".into(),
+                name: "Streaming + Gaming (OBS / Linux)".into(),
+                description: "Estabilidad para jugar y transmitir en Linux: vm.max_map_count alto para Proton/Minecraft, swappiness=10, caché de escritura fluida y TCP BBR sin sobrecalentar el CPU.".into(),
+                badge: "Ideal Directos".into(),
+                tweak_ids: vec![
+                    "linux_max_map_count".into(),
+                    "linux_swappiness".into(),
+                    "linux_dirty_ratios".into(),
+                    "linux_tcp_bbr".into(),
+                ],
+            },
+            ProfileInfo {
                 id: "gaming_pro".into(),
                 name: "Linux Gaming Pro".into(),
                 description: "Optimizado para Steam/Proton y baja latencia: vm.max_map_count alto, split_lock_mitigate=0, CPU governor performance, swappiness=10 y TCP BBR.".into(),
-                badge: "Recomendado Gaming".into(),
+                badge: "Gaming".into(),
                 tweak_ids: vec![
                     "linux_max_map_count".into(),
                     "linux_split_lock".into(),
                     "linux_cpu_governor".into(),
                     "linux_swappiness".into(),
                     "linux_tcp_bbr".into(),
-                ],
-            },
-            ProfileInfo {
-                id: "balanced_safe".into(),
-                name: "Equilibrado y Seguro".into(),
-                description: "Mejoras seguras para escritorio y SSD: swappiness optimizado, caché de escritura limpia, TCP BBR y fstrim.timer.".into(),
-                badge: "100% Seguro".into(),
-                tweak_ids: vec![
-                    "linux_swappiness".into(),
-                    "linux_dirty_ratios".into(),
-                    "linux_tcp_bbr".into(),
-                    "linux_fstrim_timer".into(),
                 ],
             },
             ProfileInfo {

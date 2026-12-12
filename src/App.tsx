@@ -451,7 +451,7 @@ export default function App() {
           </div>
           <div className="brand-text">
             <h1>MKFZ Optimizer</h1>
-            <span>Rust + Tauri v1.1</span>
+            <span>Rust + Tauri v1.2</span>
           </div>
         </div>
 
@@ -521,7 +521,7 @@ export default function App() {
                 {system ? `${system.osName} ${system.osVersion}` : "Detectando SO..."}
               </div>
               <div style={{ fontSize: 11, color: "#64748b" }}>
-                Kernel {system?.kernelVersion ?? "..."}
+                {system ? `${system.isLaptop ? "Laptop" : "Escritorio"} · Kernel ${system.kernelVersion}` : "..."}
               </div>
             </div>
           </div>
@@ -950,32 +950,33 @@ export default function App() {
                   </div>
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     <button
-                      className="btn btn-secondary"
+                      className="btn btn-primary"
                       disabled={busy}
                       onClick={() =>
                         handleRamClean(
                           ramDetails?.osFamily === "linux"
                             ? "linux_all_caches"
                             : "win_standby_list",
-                          "Vaciar Standby List / Caché"
+                          "Vaciar Standby List / Caché (Seguro en Directo)"
                         )
                       }
                     >
                       <Zap size={14} />
                       <span>
-                        {dryRun ? "Simular Standby" : "Limpiar Standby (Gaming)"}
+                        {dryRun ? "Simular Standby" : "Limpiar Standby (Seguro Gaming/Live)"}
                       </span>
                     </button>
                     <button
-                      className="btn btn-primary"
+                      className="btn btn-secondary"
                       disabled={busy}
+                      title="Incluye Empty Working Sets — úsalo solo cuando NO estés jugando ni en directo"
                       onClick={() =>
-                        handleRamClean("full_rammap", "Limpieza Completa estilo RAMMap")
+                        handleRamClean("full_rammap", "Limpieza Profunda estilo RAMMap")
                       }
                     >
                       <MemoryStick size={14} />
                       <span>
-                        {dryRun ? "Simular Completa" : "Limpieza Completa (RAMMap)"}
+                        {dryRun ? "Simular Profunda" : "Limpieza Profunda (Sin juegos abiertos)"}
                       </span>
                     </button>
                   </div>
