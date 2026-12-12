@@ -5,6 +5,9 @@ import type {
   CleanTarget,
   ExecutionResult,
   ProfileInfo,
+  RamActionInfo,
+  RamCleanResult,
+  RamDetails,
   SystemOverview,
   TweakInfo,
 } from "./types";
@@ -33,4 +36,8 @@ export const api = {
   runCleaner: (targetIds: string[], dryRun: boolean) =>
     invoke<CleanResult[]>("run_cleaner", { targetIds, dryRun }),
   requestElevation: () => invoke<string>("request_elevation"),
+  getRamDetails: () => invoke<RamDetails>("get_ram_details"),
+  listRamActions: () => invoke<RamActionInfo[]>("list_ram_actions"),
+  executeRamClean: (actionId: string, dryRun: boolean) =>
+    invoke<RamCleanResult>("execute_ram_clean", { actionId, dryRun }),
 };

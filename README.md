@@ -11,6 +11,10 @@ Optimizador de PC **multiplataforma (Windows y Linux)** construido con **Rust + 
   - **Linux** (`tweaks/linux.rs`): archivos drop-in en `/etc/sysctl.d/` (`vm.max_map_count` para Steam/Proton, `kernel.split_lock_mitigate=0`, `vm.swappiness=10`, `vm.vfs_cache_pressure=50`, `vm.dirty_ratio`, TCP `BBR` + `fq`), CPU governor `performance`, `fstrim.timer`, animaciones GNOME y gestión de servicios opcionales.
 - **100% Reversible**: guarda automáticamente el valor original en `backups.json` antes de aplicar cualquier ajuste, con restauración individual o global en 1 clic, más creación de **Punto de Restauración (Windows)** o **Snapshot `sysctl` (Linux)**.
 - **Modo Simulación (Dry-Run)**: permite probar perfiles y ajustes viendo exactamente qué se cambiaría en la pestaña **Consola** sin modificar el sistema.
+- **Limpiador de RAM nativo (estilo RAMMap + Auto-Purge ISLC)** (`src-tauri/src/ram_cleaner.rs`):
+  - **Windows**: invoca directamente `NtSetSystemInformation` en `ntdll.dll` (sin depender de `RAMMap.exe` externo) para *Empty Standby List*, *Empty Priority 0 Standby List*, *Empty Working Sets*, *Empty Modified Page List* y *Empty System Working Set*.
+  - **Linux**: ejecuta `sync` + `/proc/sys/vm/drop_caches` (`1`/`2`/`3`) y `/proc/sys/vm/compact_memory`.
+  - **Auto-Limpieza Inteligente**: opción para purgar automáticamente Standby/PageCache cuando la RAM libre baja de tu umbral configurado mientras juegas.
 - **Limpieza Segura**: escanea y muestra el tamaño real de temporales, cachés de shaders DirectX/Mesa, CrashDumps, DNS y `journalctl`/gestor de paquetes (excluye `Prefetch` por diseño).
 - **Elevación integrada**: botón de elevación mediante **UAC** en Windows y **pkexec** en Linux.
 

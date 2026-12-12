@@ -99,3 +99,37 @@ export interface ConsoleLog {
   title: string;
   lines: string[];
 }
+
+export interface RamDetails {
+  osFamily: string;
+  totalBytes: number;
+  activeUsedBytes: number;
+  cachedStandbyBytes: number;
+  freeBytes: number;
+  availableBytes: number;
+  commitUsedBytes: number;
+  commitLimitBytes: number;
+  usagePercent: number;
+  processCount: number;
+}
+
+export interface RamActionInfo {
+  id: string;
+  name: string;
+  description: string;
+  technicalCmd: string;
+  recommended: boolean;
+  requiresAdmin: boolean;
+}
+
+export interface RamCleanResult {
+  actionId: string;
+  success: boolean;
+  dryRun: boolean;
+  freedBytes: number;
+  cacheClearedBytes: number;
+  message: string;
+  logs: string[];
+  before: RamDetails;
+  after: RamDetails;
+}

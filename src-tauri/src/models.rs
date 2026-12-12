@@ -124,3 +124,43 @@ pub struct CleanResult {
     pub message: String,
     pub logs: Vec<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RamDetails {
+    pub os_family: String,
+    pub total_bytes: u64,
+    pub active_used_bytes: u64,
+    pub cached_standby_bytes: u64,
+    pub free_bytes: u64,
+    pub available_bytes: u64,
+    pub commit_used_bytes: u64,
+    pub commit_limit_bytes: u64,
+    pub usage_percent: f32,
+    pub process_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RamActionInfo {
+    pub id: String,
+    pub name: String,
+    pub description: String,
+    pub technical_cmd: String,
+    pub recommended: bool,
+    pub requires_admin: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RamCleanResult {
+    pub action_id: String,
+    pub success: bool,
+    pub dry_run: bool,
+    pub freed_bytes: u64,
+    pub cache_cleared_bytes: u64,
+    pub message: String,
+    pub logs: Vec<String>,
+    pub before: RamDetails,
+    pub after: RamDetails,
+}

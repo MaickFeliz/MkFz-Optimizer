@@ -1,6 +1,6 @@
 [package]
 name = "mkfz-optimizer"
-version = "1.0.0"
+version = "1.1.0"
 description = "Cross-platform PC Optimizer for Windows & Linux (Gaming, Performance, Privacy)"
 authors = ["MKFZ"]
 edition = "2021"

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Activity,
   AlertTriangle,
@@ -32,6 +32,8 @@ import type {
   CleanTarget,
   ConsoleLog,
   ProfileInfo,
+  RamActionInfo,
+  RamDetails,
   RiskLevel,
   SystemOverview,
   TweakCategory,
@@ -39,7 +41,7 @@ import type {
   TweakStatus,
 } from "./types";
 
-type TabId = "dashboard" | "tweaks" | "cleaner" | "backups" | "console";
+type TabId = "dashboard" | "tweaks" | "ram" | "cleaner" | "backups" | "console";
 
 const CATEGORY_LABELS: Record<TweakCategory | "all", string> = {
   all: "Todas",
@@ -91,6 +93,13 @@ export default function App() {
   const [cleanTargets, setCleanTargets] = useState<CleanTarget[]>([]);
   const [selectedClean, setSelectedClean] = useState<Set<string>>(new Set());
 
+  const [ramDetails, setRamDetails] = useState<RamDetails | null>(null);
+  const [ramActions, setRamActions] = useState<RamActionInfo[]>([]);
+  const [autoPurgeEnabled, setAutoPurgeEnabled] = useState<boolean>(false);
+  const [autoPurgeThresholdMb, setAutoPurgeThresholdMb] = useState<number>(2048);
+  const [autoPurgeCount, setAutoPurgeCount] = useState<number>(0);
+  const lastAutoPurgeRef = useRef<number>(0);
+
   const [search, setSearch] = useState<string>("");
   const [categoryFilter, setCategoryFilter] = useState<TweakCategory | "all">("all");
   const [riskFilter, setRiskFilter] = useState<RiskLevel | "all">("all");
@@ -128,18 +137,22 @@ export default function App() {
       return;
     }
     try {
-      const [sys, tw, prof, bks, bPath] = await Promise.all([
+      const [sys, tw, prof, bks, bPath, ram, rActions] = await Promise.all([
         api.getSystemOverview(),
         api.listTweaks(),
         api.listProfiles(),
         api.listBackups(),
         api.getBackupPath(),
+        api.getRamDetails(),
+        api.listRamActions(),
       ]);
       setSystem(sys);
       setTweaks(tw);
       setProfiles(prof);
       setBackups(bks);
       setBackupPath(bPath);
+      setRamDetails(ram);
+      setRamActions(rActions);
     } catch (err) {
       pushLog("error", "Error cargando estado del sistema", [String(err)]);
     }
@@ -171,14 +184,37 @@ export default function App() {
     if (!isTauriRuntime()) return;
     const timer = setInterval(async () => {
       try {
-        const sys = await api.getSystemOverview();
+        const [sys, ram] = await Promise.all([
+          api.getSystemOverview(),
+          api.getRamDetails(),
+        ]);
         setSystem(sys);
+        setRamDetails(ram);
+
+        if (autoPurgeEnabled && !dryRun) {
+          const freeMb = ram.freeBytes / 1_048_576;
+          const now = Date.now();
+          if (freeMb < autoPurgeThresholdMb && now - lastAutoPurgeRef.current > 60_000) {
+            lastAutoPurgeRef.current = now;
+            const actionId =
+              ram.osFamily === "linux" ? "linux_all_caches" : "win_standby_list";
+            const res = await api.executeRamClean(actionId, false);
+            setRamDetails(res.after);
+            if (res.success) {
+              setAutoPurgeCount((c) => c + 1);
+              pushLog("success", "Auto-Limpieza RAM (Standby)", [
+                `RAM libre bajó de ${autoPurgeThresholdMb} MB (${freeMb.toFixed(0)} MB). ${res.message}`,
+                ...res.logs,
+              ]);
+            }
+          }
+        }
       } catch {
         // silent background refresh
       }
-    }, 5000);
+    }, 4000);
     return () => clearInterval(timer);
-  }, []);
+  }, [autoPurgeEnabled, autoPurgeThresholdMb, dryRun, pushLog]);
 
   const appliedCount = useMemo(
     () => tweaks.filter((t) => t.status === "applied").length,
@@ -319,6 +355,26 @@ export default function App() {
     }
   };
 
+  const handleRamClean = async (actionId: string, label: string) => {
+    if (!isTauriRuntime()) return;
+    setBusy(true);
+    try {
+      const res = await api.executeRamClean(actionId, dryRun);
+      setRamDetails(res.after);
+      pushLog(
+        res.dryRun ? "dry" : res.success ? "success" : "error",
+        `RAM: ${label}`,
+        [res.message, ...res.logs]
+      );
+      showToast(res.message);
+    } catch (err) {
+      pushLog("error", `Error en limpieza RAM (${label})`, [String(err)]);
+      showToast("Error ejecutando limpieza de RAM.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handleElevate = async () => {
     if (!isTauriRuntime()) return;
     try {
@@ -366,6 +422,11 @@ export default function App() {
       title: "Optimizaciones del Sistema",
       subtitle: "Ajustes gaming, rendimiento, red, privacidad y servicios 100% reversibles",
     },
+    ram: {
+      title: "Limpiador de RAM (Estilo RAMMap)",
+      subtitle:
+        "Purga nativa de Standby List, Working Sets y Caché del sistema vía API del kernel (Windows NT / Linux procfs)",
+    },
     cleaner: {
       title: "Limpieza Segura",
       subtitle: "Libera temporales, cachés de shaders y DNS sin borrar Prefetch ni archivos críticos",
@@ -390,7 +451,7 @@ export default function App() {
           </div>
           <div className="brand-text">
             <h1>MKFZ Optimizer</h1>
-            <span>Rust + Tauri v1.0</span>
+            <span>Rust + Tauri v1.1</span>
           </div>
         </div>
 
@@ -412,6 +473,17 @@ export default function App() {
             <span className="nav-badge">
               {appliedCount}/{tweaks.length}
             </span>
+          </button>
+
+          <button
+            className={`nav-item ${tab === "ram" ? "active" : ""}`}
+            onClick={() => setTab("ram")}
+          >
+            <MemoryStick size={17} />
+            <span>Memoria RAM</span>
+            {ramDetails && (
+              <span className="nav-badge">{ramDetails.usagePercent.toFixed(0)}%</span>
+            )}
           </button>
 
           <button
@@ -664,6 +736,10 @@ export default function App() {
                         : "Crear Punto de Restauración"}
                     </span>
                   </button>
+                  <button className="btn btn-secondary" onClick={() => setTab("ram")}>
+                    <MemoryStick size={15} />
+                    <span>Limpiar RAM (RAMMap)</span>
+                  </button>
                   <button
                     className="btn btn-secondary"
                     onClick={() => setTab("cleaner")}
@@ -845,6 +921,196 @@ export default function App() {
                   </div>
                 </div>
               )}
+            </>
+          )}
+
+          {/* RAM CLEANER (RAMMAP STYLE) TAB */}
+          {tab === "ram" && (
+            <>
+              <div className="ram-hero">
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    gap: 12,
+                    flexWrap: "wrap",
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: 15, fontWeight: 800 }}>
+                      Estado de Memoria Física{" "}
+                      {ramDetails ? `(${formatBytes(ramDetails.totalBytes)} totales)` : ""}
+                    </div>
+                    <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                      {ramDetails?.osFamily === "linux"
+                        ? "Limpia PageCache, Slab y compacta RAM de forma nativa en el kernel Linux."
+                        : "Implementación nativa en Rust de las mismas llamadas del kernel (NtSetSystemInformation) que usa Sysinternals RAMMap."}
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                    <button
+                      className="btn btn-secondary"
+                      disabled={busy}
+                      onClick={() =>
+                        handleRamClean(
+                          ramDetails?.osFamily === "linux"
+                            ? "linux_all_caches"
+                            : "win_standby_list",
+                          "Vaciar Standby List / Caché"
+                        )
+                      }
+                    >
+                      <Zap size={14} />
+                      <span>
+                        {dryRun ? "Simular Standby" : "Limpiar Standby (Gaming)"}
+                      </span>
+                    </button>
+                    <button
+                      className="btn btn-primary"
+                      disabled={busy}
+                      onClick={() =>
+                        handleRamClean("full_rammap", "Limpieza Completa estilo RAMMap")
+                      }
+                    >
+                      <MemoryStick size={14} />
+                      <span>
+                        {dryRun ? "Simular Completa" : "Limpieza Completa (RAMMap)"}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+
+                {ramDetails && ramDetails.totalBytes > 0 && (
+                  <>
+                    <div className="ram-bar">
+                      <div
+                        className="ram-seg-active"
+                        style={{
+                          width: `${(ramDetails.activeUsedBytes / ramDetails.totalBytes) * 100}%`,
+                        }}
+                        title={`En uso activo: ${formatBytes(ramDetails.activeUsedBytes)}`}
+                      />
+                      <div
+                        className="ram-seg-cache"
+                        style={{
+                          width: `${(ramDetails.cachedStandbyBytes / ramDetails.totalBytes) * 100}%`,
+                        }}
+                        title={`Standby / Caché: ${formatBytes(ramDetails.cachedStandbyBytes)}`}
+                      />
+                      <div
+                        className="ram-seg-free"
+                        style={{
+                          width: `${(ramDetails.freeBytes / ramDetails.totalBytes) * 100}%`,
+                        }}
+                        title={`Libre real: ${formatBytes(ramDetails.freeBytes)}`}
+                      />
+                    </div>
+
+                    <div className="ram-legend">
+                      <span className="ram-legend-item">
+                        <span className="dot dot-active" />
+                        <strong>En uso activo:</strong> {formatBytes(ramDetails.activeUsedBytes)}
+                      </span>
+                      <span className="ram-legend-item">
+                        <span className="dot dot-cache" />
+                        <strong>
+                          {ramDetails.osFamily === "linux"
+                            ? "PageCache / Slab:"
+                            : "Standby / Caché Sistema:"}
+                        </strong>{" "}
+                        {formatBytes(ramDetails.cachedStandbyBytes)}
+                      </span>
+                      <span className="ram-legend-item">
+                        <span className="dot dot-free" />
+                        <strong>Libre real:</strong> {formatBytes(ramDetails.freeBytes)}
+                      </span>
+                      <span className="ram-legend-item" style={{ marginLeft: "auto" }}>
+                        <strong>Disponible total:</strong> {formatBytes(ramDetails.availableBytes)} ·{" "}
+                        {ramDetails.processCount} procesos
+                      </span>
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="quick-strip" style={{ marginBottom: 16 }}>
+                <div>
+                  <div style={{ fontSize: 13.5, fontWeight: 700, display: "flex", alignItems: "center", gap: 8 }}>
+                    <span>Auto-Limpieza Inteligente (estilo ISLC)</span>
+                    <span className={`badge ${autoPurgeEnabled ? "badge-safe" : "badge-muted"}`}>
+                      {autoPurgeEnabled ? "Activa" : "Inactiva"}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                    Mientras la app siga abierta, vacía automáticamente la Standby List / caché si la RAM libre baja del umbral (enfriamiento de 60s).
+                    {autoPurgeCount > 0 && ` · Limpiezas automáticas en esta sesión: ${autoPurgeCount}`}
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                  <select
+                    className="select-input"
+                    value={autoPurgeThresholdMb}
+                    onChange={(e) => setAutoPurgeThresholdMb(Number(e.target.value))}
+                  >
+                    <option value={1024}>Si libre &lt; 1 GB</option>
+                    <option value={2048}>Si libre &lt; 2 GB</option>
+                    <option value={4096}>Si libre &lt; 4 GB</option>
+                    <option value={6144}>Si libre &lt; 6 GB</option>
+                  </select>
+                  <button
+                    className={`btn btn-sm ${autoPurgeEnabled ? "btn-danger" : "btn-primary"}`}
+                    onClick={() => {
+                      setAutoPurgeEnabled((v) => !v);
+                      showToast(
+                        !autoPurgeEnabled
+                          ? `Auto-limpieza activada (umbral < ${autoPurgeThresholdMb} MB).`
+                          : "Auto-limpieza desactivada."
+                      );
+                    }}
+                  >
+                    {autoPurgeEnabled ? "Desactivar" : "Activar Auto-Purge"}
+                  </button>
+                </div>
+              </div>
+
+              <div className="section-header">
+                <h3>
+                  <Layers size={16} color="#00e5a0" /> Acciones Individuales (Menú Empty de RAMMap)
+                </h3>
+              </div>
+
+              <div className="tweaks-list">
+                {ramActions.map((act) => (
+                  <div key={act.id} className="tweak-card">
+                    <div className="tweak-row">
+                      <div>
+                        <div className="tweak-title-line">
+                          <h4>{act.name}</h4>
+                          {act.recommended && (
+                            <span className="badge badge-safe">Recomendado Gaming</span>
+                          )}
+                          {act.requiresAdmin && (
+                            <span className="badge badge-moderate">Admin / Root</span>
+                          )}
+                        </div>
+                        <p className="tweak-desc">{act.description}</p>
+                        <div className="tweak-meta">
+                          <code>{act.technicalCmd}</code>
+                        </div>
+                      </div>
+                      <button
+                        className={`btn btn-sm ${act.recommended ? "btn-primary" : "btn-secondary"}`}
+                        disabled={busy}
+                        onClick={() => handleRamClean(act.id, act.name)}
+                      >
+                        <Play size={13} />
+                        <span>{dryRun ? "Simular" : "Ejecutar"}</span>
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </>
           )}
 

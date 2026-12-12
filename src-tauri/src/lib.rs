@@ -2,11 +2,13 @@ mod backup;
 mod cleaner;
 mod elevation;
 mod models;
+mod ram_cleaner;
 mod system_info;
 mod tweaks;
 
 use models::{
-    BackupEntry, CleanResult, CleanTarget, ExecutionResult, ProfileInfo, SystemOverview, TweakInfo,
+    BackupEntry, CleanResult, CleanTarget, ExecutionResult, ProfileInfo, RamActionInfo,
+    RamCleanResult, RamDetails, SystemOverview, TweakInfo,
 };
 
 #[tauri::command]
@@ -84,6 +86,21 @@ fn request_elevation() -> Result<String, String> {
     elevation::relaunch_elevated()
 }
 
+#[tauri::command]
+fn get_ram_details() -> RamDetails {
+    ram_cleaner::get_ram_details()
+}
+
+#[tauri::command]
+fn list_ram_actions() -> Vec<RamActionInfo> {
+    ram_cleaner::list_ram_actions()
+}
+
+#[tauri::command]
+fn execute_ram_clean(action_id: String, dry_run: bool) -> RamCleanResult {
+    ram_cleaner::execute_ram_clean(&action_id, dry_run)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -101,6 +118,9 @@ pub fn run() {
             scan_cleaner,
             run_cleaner,
             request_elevation,
+            get_ram_details,
+            list_ram_actions,
+            execute_ram_clean,
         ])
         .run(tauri::generate_context!())
         .expect("Error ejecutando MKFZ Optimizer");
