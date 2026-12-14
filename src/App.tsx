@@ -14,6 +14,7 @@ import {
   Layers,
   MemoryStick,
   Monitor,
+  Moon,
   Play,
   RefreshCw,
   RotateCcw,
@@ -22,6 +23,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sparkles,
+  Sun,
   Terminal,
   Trash2,
   Zap,
@@ -81,6 +83,13 @@ function formatBytes(bytes: number): string {
 
 export default function App() {
   const [tab, setTab] = useState<TabId>("dashboard");
+  const [theme, setTheme] = useState<"oled" | "light">(() => {
+    if (typeof window !== "undefined") {
+      const saved = window.localStorage.getItem("mkfz-theme");
+      if (saved === "light" || saved === "oled") return saved;
+    }
+    return "oled";
+  });
   const [dryRun, setDryRun] = useState<boolean>(false);
   const [busy, setBusy] = useState<boolean>(false);
   const [toast, setToast] = useState<string | null>(null);
@@ -174,6 +183,11 @@ export default function App() {
       setBusy(false);
     }
   }, [pushLog]);
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    window.localStorage.setItem("mkfz-theme", theme);
+  }, [theme]);
 
   useEffect(() => {
     refreshAll();
@@ -451,7 +465,7 @@ export default function App() {
           </div>
           <div className="brand-text">
             <h1>MKFZ Optimizer</h1>
-            <span>Rust + Tauri v1.2</span>
+            <span>Rust + Tauri v1.3</span>
           </div>
         </div>
 
@@ -515,12 +529,12 @@ export default function App() {
 
         <div className="sidebar-footer">
           <div className="os-pill">
-            <Monitor size={15} color="#00e5a0" />
+            <Monitor size={15} style={{ color: "var(--accent)" }} />
             <div style={{ overflow: "hidden" }}>
-              <div style={{ fontWeight: 700, color: "#f1f5f9", fontSize: 12 }}>
+              <div style={{ fontWeight: 700, color: "var(--text-primary)", fontSize: 12 }}>
                 {system ? `${system.osName} ${system.osVersion}` : "Detectando SO..."}
               </div>
-              <div style={{ fontSize: 11, color: "#64748b" }}>
+              <div style={{ fontSize: 11, color: "var(--text-muted)" }}>
                 {system ? `${system.isLaptop ? "Laptop" : "Escritorio"} · Kernel ${system.kernelVersion}` : "..."}
               </div>
             </div>
@@ -537,6 +551,15 @@ export default function App() {
           </div>
 
           <div className="topbar-actions">
+            <button
+              className="dry-run-toggle"
+              onClick={() => setTheme((t) => (t === "oled" ? "light" : "oled"))}
+              title="Cambiar entre Negro OLED y Blanco Tenue"
+            >
+              {theme === "oled" ? <Sun size={15} /> : <Moon size={15} />}
+              <span>{theme === "oled" ? "Claro tenue" : "Negro OLED"}</span>
+            </button>
+
             <button
               className={`dry-run-toggle ${dryRun ? "active" : ""}`}
               onClick={() => setDryRun((v) => !v)}
@@ -592,7 +615,7 @@ export default function App() {
                 <div className="stat-card">
                   <div className="stat-header">
                     <span>CPU</span>
-                    <Cpu size={16} color="#00e5a0" />
+                    <Cpu size={16} style={{ color: "var(--accent)" }} />
                   </div>
                   <div className="stat-value">
                     {system ? `${system.cpuUsage.toFixed(1)}%` : "--"}
@@ -611,7 +634,7 @@ export default function App() {
                 <div className="stat-card">
                   <div className="stat-header">
                     <span>Memoria RAM</span>
-                    <MemoryStick size={16} color="#38bdf8" />
+                    <MemoryStick size={16} style={{ color: "var(--cyan)" }} />
                   </div>
                   <div className="stat-value">
                     {system
@@ -653,7 +676,7 @@ export default function App() {
                 <div className="stat-card">
                   <div className="stat-header">
                     <span>Optimizaciones</span>
-                    <Flame size={16} color="#f59e0b" />
+                    <Flame size={16} style={{ color: "var(--amber)" }} />
                   </div>
                   <div className="stat-value">
                     {appliedCount} / {tweaks.length}
@@ -674,7 +697,7 @@ export default function App() {
 
               <div className="section-header">
                 <h3>
-                  <Layers size={16} color="#00e5a0" /> Perfiles Rápidos (1 Clic)
+                  <Layers size={16} style={{ color: "var(--accent)" }} /> Perfiles Rápidos (1 Clic)
                 </h3>
               </div>
 
@@ -694,7 +717,7 @@ export default function App() {
                         marginTop: 6,
                       }}
                     >
-                      <span style={{ fontSize: 11.5, color: "#64748b" }}>
+                      <span style={{ fontSize: 11.5, color: "var(--text-muted)" }}>
                         {prof.tweakIds.length} ajustes incluidos
                       </span>
                       <button
@@ -712,7 +735,7 @@ export default function App() {
 
               <div className="section-header">
                 <h3>
-                  <Shield size={16} color="#38bdf8" /> Seguridad y Mantenimiento Rápido
+                  <Shield size={16} style={{ color: "var(--cyan)" }} /> Seguridad y Mantenimiento Rápido
                 </h3>
               </div>
 
@@ -721,7 +744,7 @@ export default function App() {
                   <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 3 }}>
                     Respalda antes de experimentar
                   </div>
-                  <div style={{ fontSize: 12, color: "#94a3b8" }}>
+                  <div style={{ fontSize: 12, color: "var(--text-secondary)" }}>
                     {system?.osFamily === "linux"
                       ? "Copia tus archivos /etc/sysctl.d antes de aplicar cambios o revierte cualquier ajuste en un clic."
                       : "Crea un Punto de Restauración de Windows oficial antes de aplicar optimizaciones."}
@@ -847,7 +870,7 @@ export default function App() {
                               {tweak.requiresAdmin && <span>· Requiere Admin/Root</span>}
                               {tweak.requiresReboot && <span>· Efecto completo al reiniciar</span>}
                               {tweak.hasBackup && (
-                                <span style={{ color: "#38bdf8" }}>· Backup guardado</span>
+                                <span style={{ color: "var(--cyan)" }}>· Backup guardado</span>
                               )}
                             </div>
                           </div>
@@ -942,7 +965,7 @@ export default function App() {
                       Estado de Memoria Física{" "}
                       {ramDetails ? `(${formatBytes(ramDetails.totalBytes)} totales)` : ""}
                     </div>
-                    <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                    <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
                       {ramDetails?.osFamily === "linux"
                         ? "Limpia PageCache, Slab y compacta RAM de forma nativa en el kernel Linux."
                         : "Implementación nativa en Rust de las mismas llamadas del kernel (NtSetSystemInformation) que usa Sysinternals RAMMap."}
@@ -1043,7 +1066,7 @@ export default function App() {
                       {autoPurgeEnabled ? "Activa" : "Inactiva"}
                     </span>
                   </div>
-                  <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
                     Mientras la app siga abierta, vacía automáticamente la Standby List / caché si la RAM libre baja del umbral (enfriamiento de 60s).
                     {autoPurgeCount > 0 && ` · Limpiezas automáticas en esta sesión: ${autoPurgeCount}`}
                   </div>
@@ -1077,7 +1100,7 @@ export default function App() {
 
               <div className="section-header">
                 <h3>
-                  <Layers size={16} color="#00e5a0" /> Acciones Individuales (Menú Empty de RAMMap)
+                  <Layers size={16} style={{ color: "var(--accent)" }} /> Acciones Individuales (Menú Empty de RAMMap)
                 </h3>
               </div>
 
@@ -1122,9 +1145,9 @@ export default function App() {
                 <div>
                   <div style={{ fontSize: 14, fontWeight: 700 }}>
                     Espacio recuperable seleccionado:{" "}
-                    <span style={{ color: "#00e5a0" }}>{formatBytes(totalCleanableBytes)}</span>
+                    <span style={{ color: "var(--accent)" }}>{formatBytes(totalCleanableBytes)}</span>
                   </div>
-                  <div style={{ fontSize: 12, color: "#94a3b8", marginTop: 2 }}>
+                  <div style={{ fontSize: 12, color: "var(--text-secondary)", marginTop: 2 }}>
                     Nota técnica: <code>C:\Windows\Prefetch</code> se excluye a propósito porque
                     borrarlo ralentiza el arranque de programas.
                   </div>
@@ -1185,7 +1208,7 @@ export default function App() {
                           </div>
                         </div>
 
-                        <div style={{ fontWeight: 800, fontSize: 15, color: "#00e5a0" }}>
+                        <div style={{ fontWeight: 800, fontSize: 15, color: "var(--accent)" }}>
                           {item.sizeBytes > 0 ? formatBytes(item.sizeBytes) : "Acción"}
                         </div>
                       </div>
@@ -1204,7 +1227,7 @@ export default function App() {
                   <div style={{ fontSize: 13.5, fontWeight: 700 }}>
                     Archivo de respaldos JSON ({backups.length} guardados)
                   </div>
-                  <div style={{ fontSize: 11.5, color: "#94a3b8", marginTop: 2 }}>
+                  <div style={{ fontSize: 11.5, color: "var(--text-secondary)", marginTop: 2 }}>
                     {backupPath || "Se crea automáticamente al aplicar tu primera optimización."}
                   </div>
                 </div>
@@ -1286,7 +1309,7 @@ export default function App() {
             <>
               <div className="section-header">
                 <h3>
-                  <Terminal size={16} color="#00e5a0" /> Historial de operaciones ({logs.length})
+                  <Terminal size={16} style={{ color: "var(--accent)" }} /> Historial de operaciones ({logs.length})
                 </h3>
                 <button
                   className="btn btn-secondary btn-sm"
@@ -1299,7 +1322,7 @@ export default function App() {
 
               <div className="console-box">
                 {logs.length === 0 ? (
-                  <div style={{ color: "#64748b" }}>
+                  <div style={{ color: "var(--text-muted)" }}>
                     Aquí verás cada clave de registro, parámetro sysctl o comando ejecutado (tanto
                     en modo real como en Simulación).
                   </div>
@@ -1327,7 +1350,7 @@ export default function App() {
       {toast && (
         <div className="toast">
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <AlertTriangle size={15} color="#00e5a0" />
+            <AlertTriangle size={15} style={{ color: "var(--accent)" }} />
             <span>{toast}</span>
           </div>
         </div>

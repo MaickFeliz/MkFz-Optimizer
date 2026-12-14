@@ -1895,7 +1895,7 @@ dependencies = [
 
 [[package]]
 name = "mkfz-optimizer"
-version = "1.2.0"
+version = "1.3.0"
 dependencies = [
  "chrono",
  "dirs 5.0.1",
